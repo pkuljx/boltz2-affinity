@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>script_boltz2 — Boltz-2 亲和力批量预测 使用说明</title>
+<style>
+  :root { --bg:#0f1420; --card:#171e2e; --ink:#e6ecf5; --mut:#9fb0c8; --acc:#5cc8ff;
+          --acc2:#8affc1; --acc3:#ffcf6b; --line:#28324a; --code:#0b0f18; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+         line-height:1.65; }
+  .wrap { max-width:1040px; margin:0 auto; padding:32px 22px 90px; }
+  h1 { font-size:1.95rem; margin:0 0 6px; }
+  h2 { font-size:1.34rem; margin:44px 0 14px; padding-bottom:8px; border-bottom:2px solid var(--line);
+       color:var(--acc); scroll-margin-top:16px; }
+  h3 { font-size:1.1rem; margin:24px 0 8px; color:var(--acc2); }
+  h4 { font-size:.98rem; margin:16px 0 6px; color:var(--acc3); }
+  p, li { color:var(--ink); }
+  .sub { color:var(--mut); margin-top:0; }
+  code { background:var(--code); color:var(--acc2); padding:1px 6px; border-radius:5px;
+         font-family:"SF Mono",Consolas,Menlo,monospace; font-size:.88em; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:14px 16px;
+        overflow-x:auto; }
+  pre code { background:none; color:#d7e2f2; padding:0; font-size:.86rem; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; margin:16px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .card h3 { margin-top:0; }
+  .tag { display:inline-block; font-size:.72rem; padding:2px 9px; border-radius:20px; margin-bottom:8px;
+         font-weight:600; }
+  .t1 { background:rgba(92,200,255,.15); color:var(--acc); }
+  .t2 { background:rgba(138,255,193,.15); color:var(--acc2); }
+  .t3 { background:rgba(255,207,107,.15); color:var(--acc3); }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:.9rem; }
+  th, td { border:1px solid var(--line); padding:8px 11px; text-align:left; vertical-align:top; }
+  th { background:#1d263a; color:var(--acc); }
+  tr:nth-child(even) td { background:rgba(255,255,255,.02); }
+  td code, th code { font-size:.85em; }
+  .note { background:rgba(255,207,107,.08); border-left:4px solid var(--acc3); border-radius:0 8px 8px 0;
+          padding:12px 16px; margin:16px 0; }
+  .tip { background:rgba(92,200,255,.08); border-left:4px solid var(--acc); border-radius:0 8px 8px 0;
+          padding:12px 16px; margin:16px 0; }
+  .ok { color:var(--acc2); font-weight:600; }
+  .muted { color:var(--mut); font-size:.9rem; }
+  a { color:var(--acc); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .toc { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 22px; }
+  .toc ol { margin:6px 0; columns:2; }
+  .pill { font-size:.7rem; padding:1px 7px; border-radius:12px; background:#243049; color:var(--mut);
+          margin-left:6px; }
+  .sec { border-left:3px solid var(--line); padding-left:18px; margin:8px 0 28px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>script_boltz2 · Boltz-2 亲和力批量预测</h1>
+  <p class="sub">三个脚本共享同一套工程化体系(MSA 复用 · 多 GPU 调度 · 断点续跑 · 直接汇总 · 结构自动命名),区别只在<strong>蛋白侧怎么组织</strong>。全部在 conda <code>boltz2</code> 环境运行。</p>
+
+  <div class="toc">
+    <strong>目录</strong>
+    <ol>
+      <li><a href="#choose">怎么选脚本</a></li>
+      <li><a href="#input">输入文件格式</a></li>
+      <li><a href="#general">general 详解</a></li>
+      <li><a href="#matrix">matrix 详解</a></li>
+      <li><a href="#multi">multi 详解</a></li>
+      <li><a href="#diff">差异对比</a></li>
+      <li><a href="#common">共用参数速查</a></li>
+      <li><a href="#output">输出与结果列</a></li>
+      <li><a href="#recipes">常用配方</a></li>
+      <li><a href="#offline">离线 / MSA</a></li>
+      <li><a href="#notes">注意事项</a></li>
+    </ol>
+  </div>
+
+  <h2 id="choose">怎么选脚本</h2>
+  <div class="cards">
+    <div class="card">
+      <span class="tag t1">general</span>
+      <h3>batch_boltz.py</h3>
+      <p><strong>单蛋白(可同源多聚体)× 多配体。</strong>只有一个靶点(单体或它的同源多聚体),对一批配体逐一打分。</p>
+    </div>
+    <div class="card">
+      <span class="tag t2">matrix</span>
+      <h3>batch_boltz_matrix.py</h3>
+      <p><strong>多蛋白 × 多配体(笛卡尔积)。</strong>多个<strong>独立</strong>靶点一次跑完,做选择性/脱靶对比;配套热图。</p>
+    </div>
+    <div class="card">
+      <span class="tag t3">multi</span>
+      <h3>batch_boltz_multi.py</h3>
+      <p><strong>异源多聚体复合物 × 多配体。</strong>多条<strong>不同</strong>链拼成一个复合物,在复合物上打分;支持两类约束。</p>
+    </div>
+  </div>
+
+  <h2 id="input">输入文件格式</h2>
+  <h4>蛋白 FASTA(<code>-r</code>)</h4>
+  <p><code>&gt;</code> 后第一个空白前的字符串作为蛋白名(会出现在结果和结构文件名里)。</p>
+  <pre><code>&gt;TNIK
+FELVELVGNGTYGQVYKGRHVKTGQLAAIKVMDVTGDEE...
+&gt;TGFB
+IARTIVLQESIGKGRFGEVWRGKWRGEEVAVKIFSSREE...</code></pre>
+  <ul>
+    <li><span class="tag t1" style="margin:0">general</span> 只用<strong>第一条</strong>记录;同源多聚体靠 <code>-t N</code> 复制成 N 条链。</li>
+    <li><span class="tag t2" style="margin:0">matrix</span> 每条记录是一个<strong>独立</strong>靶点。</li>
+    <li><span class="tag t3" style="margin:0">multi</span> 每条记录是复合物的<strong>一条链</strong>;同源二聚体就把同一序列写两个不同 header。</li>
+  </ul>
+  <h4>配体 CSV(<code>-l</code>)</h4>
+  <p>必须有 <code>ID</code> 列 + SMILES 列(列名 <code>ligand</code> 或 <code>SMILES</code>,大小写不限)。其余列原样带入结果。</p>
+  <pre><code>ID,SMILES,exp_IC50_nM
+CMPD-001,O=C(N...)C3=CC=C(Cl)C=C3,12.5
+CMPD-002,ClC(C=C1)=CC=C1C2=CC...,340</code></pre>
+
+  <!-- ================= GENERAL ================= -->
+  <h2 id="general"><span class="tag t1" style="font-size:.9rem;vertical-align:middle">general</span> batch_boltz.py — 单蛋白 × 多配体</h2>
+  <div class="sec">
+    <p>一个蛋白(可 <code>-t N</code> 指定为 N 聚体,N 条<strong>同序列</strong>链)对一批配体逐一算亲和力。</p>
+    <h3>参数</h3>
+    <table>
+      <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>-r, --receptor</code></td><td>必填</td><td>蛋白 FASTA(取第一条记录)</td></tr>
+        <tr><td><code>-l, --ligand</code></td><td>必填</td><td>配体 CSV</td></tr>
+        <tr><td><code>-o, --output</code></td><td>必填</td><td>输出根目录</td></tr>
+        <tr><td><code>-t, --oligomer</code></td><td><code>1</code></td><td>几聚体:同源蛋白链数(2=同源二聚体…)</td></tr>
+        <tr><td><code>-restrain</code></td><td>无</td><td>pocket 约束残基编号,空格或逗号分隔,如 <code>-restrain 154 97 90</code></td></tr>
+        <tr><td><code>-rc, --restrain-chains</code></td><td>所有蛋白链</td><td>约束加在哪些链上,如 <code>-rc A B</code></td></tr>
+        <tr><td><code>--gpu_id</code> / <code>--nGPU</code></td><td>自动探测</td><td>GPU 编号 <code>0,1,2</code> 或数量;<code>--gpu_id</code> 优先</td></tr>
+        <tr><td><code>--workers-per-gpu</code></td><td><code>1</code></td><td>每卡并发任务数</td></tr>
+        <tr><td><code>--receptor-msa</code></td><td>无</td><td>指定 <code>.a3m</code>,或 <code>empty</code> 单序列模式</td></tr>
+        <tr><td><code>--use-msa-server</code></td><td>关</td><td>每次现算 MSA(不推荐)</td></tr>
+        <tr><td><code>--override</code> / <code>--extract-only</code></td><td>关</td><td>重算 / 只重建汇总</td></tr>
+        <tr><td><code>--limit N</code></td><td><code>0</code></td><td>只跑前 N 个配体(测试)</td></tr>
+        <tr><td><code>--results</code></td><td>自动</td><td>覆盖汇总路径</td></tr>
+      </tbody>
+    </table>
+    <h3>示例</h3>
+    <pre><code># (a) 最简单:单体蛋白,自动用全部可见 GPU
+python general/batch_boltz.py -r protein.fasta -l ligands.csv -o out
+
+# (b) 同源二聚体 + 口袋约束(154/97 加在 A、B 链),用 3 张卡
+python general/batch_boltz.py -r protein.fasta -l ligands.csv -o out \
+    -t 2 -restrain 154 97 -rc A B --gpu_id 0,1,2
+
+# (c) 离线:用预计算好的 a3m;每卡跑 2 个任务
+python general/batch_boltz.py -r protein.fasta -l ligands.csv -o out \
+    --receptor-msa receptor.a3m --nGPU 2 --workers-per-gpu 2</code></pre>
+    <p class="muted">结果:<code>&lt;out&gt;/&lt;配体表名&gt;_results.csv</code>;结构 <code>&lt;out&gt;/structures/&lt;蛋白名&gt;_&lt;配体&gt;_model_0.cif</code>。</p>
+  </div>
+
+  <!-- ================= MATRIX ================= -->
+  <h2 id="matrix"><span class="tag t2" style="font-size:.9rem;vertical-align:middle">matrix</span> batch_boltz_matrix.py — 多蛋白 × 多配体</h2>
+  <div class="sec">
+    <p>FASTA 里每个蛋白 × CSV 里每个配体两两组合(M×N),各自是<strong>独立的单蛋白 + 配体</strong>。适合一组配体对多靶点做选择性/脱靶对比。</p>
+    <h3>与 general 不同的参数</h3>
+    <table>
+      <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>-restrain</code></td><td>无</td><td><strong>按蛋白</strong>指定 pocket 约束,如 <code>--restrain TNIK:154,97 TGFB:88</code>;加在各蛋白链 A 上;未列出的蛋白不加</td></tr>
+        <tr><td><code>--receptor-msa-dir</code></td><td>无</td><td>按蛋白名匹配的 MSA 目录(内含 <code>&lt;蛋白名&gt;.a3m</code>)</td></tr>
+        <tr><td><code>--receptor-msa</code></td><td>无</td><td>仅接受 <code>empty</code>(所有蛋白单序列)</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">无 <code>-t</code>;GPU / override / extract-only / limit / results 同 general。</p>
+    <h3>示例</h3>
+    <pre><code># (a) 2 蛋白 × N 配体,2 张卡
+python matrix/batch_boltz_matrix.py -r proteins.fasta -l ligands.csv -o out --nGPU 2
+
+# (b) 按蛋白分别加口袋约束
+python matrix/batch_boltz_matrix.py -r proteins.fasta -l ligands.csv -o out \
+    --gpu_id 0,1 --restrain TNIK:154,97 TGFB:88,90
+
+# (c) 离线:每个蛋白用各自 a3m(目录内 TNIK.a3m、TGFB.a3m)
+python matrix/batch_boltz_matrix.py -r proteins.fasta -l ligands.csv -o out \
+    --receptor-msa-dir msa/ --nGPU 2</code></pre>
+    <h3>出热图 — affinity_plot.py</h3>
+    <table>
+      <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>-i, --input</code></td><td>必填</td><td>结果 CSV,或包含它的文件夹(自动找 <code>*_results.csv</code>)</td></tr>
+        <tr><td><code>-o, --output</code></td><td>与输入同目录</td><td>图片输出目录</td></tr>
+      </tbody>
+    </table>
+    <pre><code>python matrix/affinity_plot.py -i out            # 或 -i out/&lt;配体表名&gt;_results.csv
+python matrix/affinity_plot.py -i out -o figs/</code></pre>
+    <p class="muted">生成蛋白×配体的两张热图 + 透视 CSV:<code>affinity_kcal_per_mol_matrix.png/.csv</code>、<code>confidence_score_matrix.png/.csv</code>(缺失组合显示灰色)。结果 CSV 最前面多一列 <code>protein</code>;结构命名 <code>&lt;蛋白名&gt;_&lt;配体&gt;_model_0.cif</code>。</p>
+  </div>
+
+  <!-- ================= MULTI ================= -->
+  <h2 id="multi"><span class="tag t3" style="font-size:.9rem;vertical-align:middle">multi</span> batch_boltz_multi.py — 异源多聚体复合物 × 多配体</h2>
+  <div class="sec">
+    <p>FASTA 里<strong>每条记录 = 复合物的一条链</strong>,折叠成一个异源多聚体复合物(链 A/B/C…)+ 1 个配体。每个配体对同一复合物各跑一次。</p>
+    <h3>两类可选约束</h3>
+    <table>
+      <thead><tr><th>约束</th><th>含义</th><th>Boltz 类型</th><th>写法</th></tr></thead>
+      <tbody>
+        <tr><td><code>--restrain</code></td><td>小分子 ↔ 蛋白残基(把配体拉到这些残基附近)</td><td><code>pocket</code>(binder=配体)</td><td><code>--restrain TNIK:154,97 TGFB:88</code></td></tr>
+        <tr><td><code>--constraint</code></td><td>多聚体之间的 PPI(两条链残基对靠近)</td><td><code>contact</code></td><td><code>--constraint TNIK:154-TGFB:88</code></td></tr>
+      </tbody>
+    </table>
+    <h3>参数(通用参数之外)</h3>
+    <table>
+      <thead><tr><th>参数</th><th>默认</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>--complex-name</code></td><td>蛋白名用 <code>-</code> 连接</td><td>复合物名,用于结构命名</td></tr>
+        <tr><td><code>-restrain</code></td><td>无</td><td>小分子↔蛋白 pocket 约束(按蛋白)<code>NAME:res,res</code></td></tr>
+        <tr><td><code>--restrain-dist</code></td><td><code>6.0</code></td><td>restrain 距离阈值 Å</td></tr>
+        <tr><td><code>-constraint</code></td><td>无</td><td>PPI contact 约束 <code>NAME1:r1-NAME2:r2</code>(每对一个约束)</td></tr>
+        <tr><td><code>--constraint-dist</code></td><td><code>6.0</code></td><td>constraint 距离阈值 Å</td></tr>
+        <tr><td><code>--receptor-msa-dir</code></td><td>无</td><td>按蛋白名匹配的 MSA 目录</td></tr>
+        <tr><td><code>--receptor-msa</code></td><td>无</td><td><code>empty</code> = 所有蛋白单序列</td></tr>
+      </tbody>
+    </table>
+    <h3>示例</h3>
+    <pre><code># (a) 两条链的复合物 × N 配体,无约束
+python multi/batch_boltz_multi.py -r protein_multi.fasta -l ligands.csv -o out --nGPU 2
+
+# (b) 小分子口袋约束 + PPI 约束(PPI 阈值放宽到 8Å)
+python multi/batch_boltz_multi.py -r protein_multi.fasta -l ligands.csv -o out \
+    --nGPU 2 \
+    --restrain TNIK:154,97 TGFB:88 \
+    --constraint TNIK:154-TGFB:88 --constraint-dist 8
+
+# (c) 自定义复合物名 + 离线按名匹配 MSA
+python multi/batch_boltz_multi.py -r protein_multi.fasta -l ligands.csv -o out \
+    --complex-name TNIK_TGFB --receptor-msa-dir msa/ --nGPU 2</code></pre>
+    <div class="tip">想做同源二聚体:把同一序列用两个不同 header 写两遍(变成两条链)。</div>
+    <p class="muted">生成的 YAML 约束片段:</p>
+    <pre><code>constraints:
+  - pocket:
+      binder: C
+      contacts: [[A, 154], [A, 97], [B, 88]]
+      max_distance: 6.0
+  - contact:
+      token1: [A, 154]
+      token2: [B, 88]
+      max_distance: 8.0</code></pre>
+    <p class="muted">结果 CSV 列同 general;结构命名 <code>&lt;复合物名&gt;_&lt;配体&gt;_model_0.cif</code>。</p>
+  </div>
+
+  <h2 id="diff">差异对比</h2>
+  <table>
+    <thead><tr><th>维度</th><th>general</th><th>matrix</th><th>multi</th></tr></thead>
+    <tbody>
+      <tr><td>蛋白组织</td><td>单蛋白(可同源多聚体)</td><td>多蛋白<strong>各自独立</strong></td><td>多蛋白<strong>组成一个复合物</strong></td></tr>
+      <tr><td>蛋白 × 配体</td><td>1 蛋白 × N 配体</td><td>M 蛋白 × N 配体(笛卡尔积)</td><td>1 复合物 × N 配体</td></tr>
+      <tr><td>链构成</td><td><code>-t</code> 条同序列链 + 配体</td><td>单蛋白 A + 配体(每组合)</td><td>各不同序列 A/B/C… + 配体</td></tr>
+      <tr><td>多聚体</td><td><code>-t N</code>(同源)</td><td>不适用</td><td>每条 fasta 记录=一条链(异源)</td></tr>
+      <tr><td>小分子↔蛋白约束</td><td><code>-restrain 154 97</code> + <code>-rc A B</code></td><td><code>--restrain NAME:res,res</code></td><td><code>--restrain NAME:res,res</code></td></tr>
+      <tr><td>PPI 约束</td><td>—</td><td>—</td><td><code>--constraint N1:r1-N2:r2</code></td></tr>
+      <tr><td>距离阈值</td><td>默认 6 Å</td><td>默认 6 Å</td><td><code>--restrain-dist</code> / <code>--constraint-dist</code></td></tr>
+      <tr><td>手动 MSA</td><td><code>--receptor-msa &lt;a3m|empty&gt;</code></td><td><code>--receptor-msa-dir &lt;dir&gt;</code> / <code>empty</code></td><td><code>--receptor-msa-dir &lt;dir&gt;</code> / <code>empty</code></td></tr>
+      <tr><td>结构命名</td><td><code>&lt;protein&gt;_&lt;ligand&gt;_model_0.cif</code></td><td><code>&lt;protein&gt;_&lt;ligand&gt;_model_0.cif</code></td><td><code>&lt;complex&gt;_&lt;ligand&gt;_model_0.cif</code></td></tr>
+      <tr><td>汇总额外列</td><td>—</td><td>前置 <code>protein</code> 列</td><td>—</td></tr>
+      <tr><td>配套出图</td><td>—</td><td><code>affinity_plot.py</code> 热图</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="common">共用参数速查</h2>
+  <table>
+    <thead><tr><th>参数</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>--gpu_id 0,1,2</code> / <code>--nGPU 3</code></td><td>指定 GPU 编号或数量;都不给自动探测全部</td></tr>
+      <tr><td><code>--workers-per-gpu N</code></td><td>每卡并发 N 个任务</td></tr>
+      <tr><td><code>--use-msa-server</code></td><td>每次现算 MSA(不推荐;默认按唯一序列预计算一次并复用)</td></tr>
+      <tr><td><code>--receptor-msa</code> / <code>--receptor-msa-dir</code></td><td>手动提供 MSA;<code>empty</code>=单序列</td></tr>
+      <tr><td><code>--msa-server-url</code></td><td>自定义 MSA 服务器地址</td></tr>
+      <tr><td><code>--override</code></td><td>已有结果也重算</td></tr>
+      <tr><td><code>--extract-only</code></td><td>只从已有结果重建汇总</td></tr>
+      <tr><td><code>--limit N</code></td><td>只跑前 N 个配体(测试)</td></tr>
+      <tr><td><code>--no-kernels</code></td><td>CUDA kernel 报错时传给 boltz</td></tr>
+      <tr><td><code>--results &lt;path&gt;</code></td><td>覆盖汇总 CSV 路径</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">首个任务先单独跑一次<strong>预热</strong>(模型权重只下载一次),之后按并发槽 = GPU 数 × workers-per-gpu 铺开。</p>
+
+  <h2 id="output">输出与结果列</h2>
+  <pre><code>&lt;out&gt;/
+├── _receptor_msa/receptor_&lt;hash&gt;.a3m   # 受体 MSA(按序列哈希命名,复用)
+├── yamls/&lt;job&gt;.yaml                    # 每个任务的输入 YAML
+├── &lt;job&gt;/boltz.log                     # 每个任务的 boltz 日志
+├── boltz_raw/boltz_results_&lt;job&gt;/...   # boltz 原始输出
+├── structures/…_model_0.cif            # 收集并更名的最优结构
+└── &lt;配体表名&gt;_results.csv               # 汇总</code></pre>
+  <p>汇总列:<code>affinity_pred_value</code>、<code>affinity_kcal_per_mol</code>(= <code>1.364*(6-affinity_pred_value)</code>)、<code>confidence_score</code>、<code>structure_file</code>;matrix 另在最前面带 <code>protein</code> 列,配体 CSV 额外列原样带入。</p>
+  <div class="tip"><code>affinity_pred_value</code> 越小 → <code>affinity_kcal_per_mol</code> 越大(结合越强);<code>confidence_score</code> 越高越可信。</div>
+
+  <h2 id="recipes">常用配方</h2>
+  <pre><code># 先小规模试跑(只跑 2 个配体)确认能跑通
+python general/batch_boltz.py -r r.fasta -l l.csv -o out --limit 2 --receptor-msa empty
+
+# 多卡 + 每卡多槽,吃满 GPU
+python matrix/batch_boltz_matrix.py -r r.fasta -l l.csv -o out --gpu_id 0,1,2,3 --workers-per-gpu 2
+
+# 中断后续跑:重跑同一命令,已完成的自动 [skip]
+python multi/batch_boltz_multi.py -r r.fasta -l l.csv -o out --nGPU 2
+
+# 只重建汇总表 / 重新收集结构(不重算)
+python multi/batch_boltz_multi.py -r r.fasta -l l.csv -o out --extract-only
+
+# 强制全部重算
+python general/batch_boltz.py -r r.fasta -l l.csv -o out --override</code></pre>
+
+  <h2 id="offline">离线节点 / MSA</h2>
+  <div class="note">
+    若计算节点无外网,ColabFold MSA 服务器不可达,默认的 MSA 预计算会失败。可选:
+    <ul style="margin:8px 0 0;">
+      <li><code>--receptor-msa empty</code> 单序列跑(功能可用,<strong>精度较低</strong>,适合快速验证);</li>
+      <li>在有网机器上生成 <code>.a3m</code> 后拷回:general 用 <code>--receptor-msa receptor.a3m</code>,matrix/multi 用 <code>--receptor-msa-dir 目录/</code>(文件命名 <code>&lt;蛋白名&gt;.a3m</code>);</li>
+      <li>或把整个 <code>_receptor_msa/</code> 目录拷到 <code>&lt;out&gt;</code> 下,按序列哈希自动命中缓存。</li>
+    </ul>
+  </div>
+
+  <h2 id="notes">注意事项</h2>
+  <ul>
+    <li><strong>残基编号是序列位置</strong>(第 N 个氨基酸,从 1 起),不是 PDB 作者编号 —— FASTA 输入时需自己对齐,且不要越界。</li>
+    <li>约束是<strong>偏置</strong>而非硬锁;affinity 值按<strong>相对排序</strong>解读,不是标定的 IC50/Kd。</li>
+    <li>配体 CSV 必须含 <code>ID</code> + SMILES 列;<code>ID</code> 会用作 boltz 输出目录名和结构文件名,请用文件名安全的字符。</li>
+    <li>断点续跑安全:重跑同一命令,已完成的会 <span class="ok">[skip]</span>;<code>--extract-only</code> 只重建汇总。</li>
+  </ul>
+
+  <p class="muted" style="margin-top:40px;">Boltz-2 · conda env <code>boltz2</code> · 详见同目录 <code>README.md</code></p>
+
+</div>
+</body>
+</html>
